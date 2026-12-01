@@ -11,8 +11,9 @@ from urllib.request import Request, urlopen
 
 
 CHANNEL_ID = 'UC3PsooDxvFG0aEBe4JVtAbg'
-INITIAL_PART = 8
-PUBLIC_CHECK_VIDEO = 'aQCqgKIEpHA'
+INITIAL_PART = 5
+MAX_FREE_PART = 5
+PUBLIC_CHECK_VIDEO = 'e6tMigLffZc'
 TAG = re.compile(r'learner-p(\d{2,})-r([1-9]\d*)', re.ASCII)
 REVIEW = re.compile(r'<!-- learner-review (\{[^\n]+\}) -->\r?\n\r?\n')
 PUBLIC_VIDEO = re.compile(r'<!-- learner-release video: ([\w-]{11}) -->', re.ASCII)
@@ -56,12 +57,15 @@ def get_releases(github):
 
 
 def next_draft(releases):
-    published = [version(item) for item in releases if not item['draft'] and version(item)]
+    published = [version(item) for item in releases
+                 if not item['draft'] and version(item)
+                 and INITIAL_PART <= version(item)[0] <= MAX_FREE_PART]
     last = max(published, default=(INITIAL_PART - 1, 0))
     candidates = []
     for item in releases:
         current = version(item)
-        if (item['draft'] and current and last < current and INITIAL_PART <= current[0] <= last[0] + 1
+        if (item['draft'] and current and last < current
+                and INITIAL_PART <= current[0] <= min(MAX_FREE_PART, last[0] + 1)
                 and (item.get('body') or '').startswith('<!-- learner-review ')):
             candidates.append((current, item))
     versions = [current for current, _ in candidates]
@@ -74,6 +78,8 @@ def next_draft(releases):
 
 def read_review(draft):
     part, revision = version(draft)
+    if part != MAX_FREE_PART:
+        raise RuntimeError('The free Foundations Edition is limited to Parts 1 to 5.')
     match = REVIEW.match(draft['body'])
     if not match:
         raise RuntimeError('The next draft has an invalid review record.')
@@ -108,8 +114,8 @@ def publish_next(github, public_check, check_only):
         print('No reviewed draft is next in the release sequence.')
         if check_only:
             if not public_check(PUBLIC_CHECK_VIDEO):
-                raise RuntimeError('YouTube did not return the known public Part 8 video on Bitten Tech.')
-            print('YouTube Data API verified public Part 8 on the Bitten Tech channel.')
+                raise RuntimeError('YouTube did not return the known public Part 5 video on Bitten Tech.')
+            print('YouTube Data API verified public Part 5 on the Bitten Tech channel.')
         return
     video_id, digest, notes = read_review(draft)
     if not public_check(video_id):
@@ -130,7 +136,8 @@ def sync_release_index(github):
     records = []
     for release in get_releases(github):
         release_version = version(release)
-        if release['draft'] or not release_version:
+        if (release['draft'] or not release_version
+                or not INITIAL_PART <= release_version[0] <= MAX_FREE_PART):
             continue
         part, revision = release_version
         match = PUBLIC_VIDEO.match(release.get('body') or '')
@@ -159,6 +166,24 @@ def sync_release_index(github):
     print('Updated the public release index.')
 
 
+def withdraw_later_parts(github):
+    releases = get_releases(github)
+    # Keep a verified replacement available before hiding historical downloads.
+    replacements = [item for item in releases
+                    if not item['draft'] and version(item)
+                    and version(item)[0] == MAX_FREE_PART]
+    if not replacements:
+        return
+    for item in releases:
+        current = version(item)
+        if item['draft'] or not current or current[0] <= MAX_FREE_PART:
+            continue
+        result = github(f'/releases/{item["id"]}', 'PATCH', {'draft': True})
+        if not result['draft'] or result['tag_name'] != item['tag_name']:
+            raise RuntimeError('GitHub did not confirm withdrawal of a later-part release.')
+        print(f'Converted {item["tag_name"]} to a private draft under the Foundations policy.')
+
+
 def main():
     repo = os.environ['GITHUB_REPOSITORY']
     headers = {'Accept': 'application/vnd.github+json',
@@ -178,6 +203,7 @@ def main():
     publish_next(github, check_public, check_only)
     if not check_only:
         sync_release_index(github)
+        withdraw_later_parts(github)
 
 
 if __name__ == '__main__':
