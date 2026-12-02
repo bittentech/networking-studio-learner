@@ -9,3 +9,10 @@ A free, interactive networking lab for beginners learning cybersecurity. The Fou
 3. Choose a part, try the interactive diagrams and work through the questions.
 
 The Studio lessons work offline. YouTube and external references need an internet connection. This repository distributes the free Foundations Edition and its release notes. Parts 6 onward are outside this free download. The teaching videos remain available on YouTube. Asset credits are included in the ZIP.
+
+
+## Ready for Part 6?
+
+Continue with interactive lessons on the layered model, Ethernet, IP addressing, subnetting, and routing. The paid Complete Edition includes Parts 1–10 and future Studio lessons for this series as they’re released.
+
+[Get the Complete Edition from Bitten Tech](https://courses.bittentechsolutions.in/courses/927908)
